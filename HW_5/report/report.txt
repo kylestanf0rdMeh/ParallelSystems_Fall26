@@ -14,9 +14,9 @@ each configuration three times and report the mean.
 
 Hardware
 
-All measurements were taken on Codio. The VM is shared with other tenants, so the numbers are
-noisy. The time is MPI_Wtime on rank 0 around the simulation only, without reading the input or
-writing the output.
+All measurements were taken on a Codio VM with an AMD EPYC 7571. It shows 8 CPUs, which are 4 cores
+with 2 threads each. The VM is shared with other tenants, so the numbers are noisy. The time is
+MPI_Wtime on rank 0 around the simulation only, without reading the input or writing the output.
 
 
 Section 1: Approach
@@ -66,11 +66,11 @@ On 100000 bodies the speedup was 1.73x at 2 processes and 3.26x at 4. It is not 
 the tree build is repeated on every rank and does not get faster with more ranks, and each step
 ends with every rank exchanging the whole body array.
 
-At 8 processes it got worse, 2.43x, and the runs were less stable, 27.1 to 38.8 seconds. The
-small inputs show the same thing more clearly: 10 bodies takes 0.15 seconds on 8 processes
-against 0.0005 on 4, and there is almost no computation in that run. My guess is that the VM
-does not have 8 free cores. MPICH processes spin while they wait inside MPI_Allgatherv, so with
-more processes than cores they take time away from each other.
+At 8 processes it got worse, 2.43x, and the runs were less stable, 27.1 to 38.8 seconds. The small
+inputs show the same thing more clearly: 10 bodies takes 0.15 seconds on 8 processes against 0.0005
+on 4, and there is almost no computation in that run. The VM only has 4 physical cores, so 8
+processes run two to a core. My guess is that MPICH processes spin while they wait inside
+MPI_Allgatherv, so with more processes than cores they take time away from each other.
 
 
 Section 3: Optimization
@@ -94,4 +94,4 @@ real difference, since everything fits in cache either way.
 
 Time spent
 
-Approximately XX hours.
+Approximately 15 hours.
