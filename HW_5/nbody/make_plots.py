@@ -25,7 +25,7 @@ def read_means():
 def plot_size(means, sizes, procs):
     fig, ax = plt.subplots(figsize=(6, 4))
     for p in procs:
-        ax.plot(sizes, [means[(n, p, 0)] for n in sizes], marker="o", label="%d processes" % p)
+        ax.plot(sizes, [means[(n, p, 0)] for n in sizes], marker="o", label="%d process%s" % (p, "" if p == 1 else "es"))
     ax.set_xscale("log")
     ax.set_yscale("log")
     ax.set_xlabel("bodies")

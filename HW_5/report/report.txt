@@ -1,0 +1,97 @@
+CS380P Lab 5: MPI Barnes-Hut
+
+Kyle Stanford
+
+
+Introduction
+
+This lab simulates gravity between bodies in a 2D square with the Barnes-Hut algorithm,
+parallelized with MPI in C++. Each step builds a quadtree over the bodies, uses it to approximate
+the force on every body, and moves the bodies with the leapfrog update from the handout. I timed
+the three sample inputs at 1, 2, 4 and 8 processes for 50 steps with theta 0.5 and dt 0.005. I ran
+each configuration three times and report the mean.
+
+
+Hardware
+
+All measurements were taken on Codio. The VM is shared with other tenants, so the numbers are
+noisy. The time is MPI_Wtime on rank 0 around the simulation only, without reading the input or
+writing the output.
+
+
+Section 1: Approach
+
+The quadtree lives in one array of nodes that refer to their children by index, with the root at
+position 0. Rebuilding the tree every step then reuses the same memory instead of allocating node
+by node. Each node stores its cell, the total mass below it and the center of mass. Bodies are
+inserted one at a time, and every node on the way down adds the body to its mass and to a mass
+weighted position sum, which is divided out once the tree is complete. A leaf holds one body, and
+when a second one arrives the leaf becomes an interior node and both move down.
+
+The force on a body comes from a recursive walk from the root. If a node is a leaf, or its side
+length over the distance to its center of mass is below theta, the node is treated as one body.
+Otherwise the walk goes into its children. Distances below rlimit are replaced by rlimit in both
+the magnitude and the direction, as discussed on Ed. I do not check whether the body itself is
+inside a cell that passes the test, which the TA said was fine.
+
+A body that leaves the (0,0) to (4,4) square gets mass -1 and is skipped in the tree build and
+the force loop from then on.
+
+For MPI I kept the data replicated. Rank 0 reads the file and broadcasts the bodies, and every
+rank keeps the full array. Each step, every rank builds the same tree, computes forces and
+updates only for its own contiguous block of bodies, and then one MPI_Allgatherv gives every rank
+the new state. A body is five doubles, so the array goes over MPI as plain MPI_DOUBLEs. Rank 0
+prints the time and writes the output. I chose this over a distributed tree because it is much
+simpler and the force walk, which is the expensive part, is still fully split across ranks.
+
+The reference directory on Codio only holds the papers, so I checked the result against a direct
+all pairs version with theta set to 0, which makes the tree walk exact. The two matched in every
+printed digit, and the output file was identical for 1 and 4 processes.
+
+
+Section 2: Performance
+
+[GRAPH GOES HERE: size.png]
+
+The small inputs are too small to say much. With 10 bodies the run takes 0.0002 seconds on 1
+process. With 100 bodies it takes 0.0064 seconds on 1 process, 0.0035 on 2 and 0.0025 on 4. With
+100000 bodies it takes 76.6 seconds on 1 process, 44.2 on 2, 23.5 on 4 and 31.6 on 8. Going from
+100 to 100000 bodies is 1000 times the data and about 12000 times the run time. That is more
+than n log n alone would give, about 2500 times, and I put the rest down to the tree no longer
+fitting in cache.
+
+[GRAPH GOES HERE: speedup.png]
+
+On 100000 bodies the speedup was 1.73x at 2 processes and 3.26x at 4. It is not perfect because
+the tree build is repeated on every rank and does not get faster with more ranks, and each step
+ends with every rank exchanging the whole body array.
+
+At 8 processes it got worse, 2.43x, and the runs were less stable, 27.1 to 38.8 seconds. The
+small inputs show the same thing more clearly: 10 bodies takes 0.15 seconds on 8 processes
+against 0.0005 on 4, and there is almost no computation in that run. My guess is that the VM
+does not have 8 free cores. MPICH processes spin while they wait inside MPI_Allgatherv, so with
+more processes than cores they take time away from each other.
+
+
+Section 3: Optimization
+
+For extra credit I added Morton ordering, turned on with -z. Before the first step, rank 0
+computes a z-order key for each body by interleaving the bits of its x and y on a 65536 by 65536
+grid, and sorts the bodies by that key. The file index moves with its body, so the output is the
+same apart from the order of the lines.
+
+I expected this to help because in file order two neighbouring bodies in the array are anywhere
+in the square, so every tree walk touches a different set of nodes and most of them miss the
+cache. After the sort, neighbouring bodies are close in space and their walks visit nearly the
+same nodes. The tree is also built by inserting in that order, so nodes of the same region end up
+next to each other in the node array.
+
+It helped more than I expected. On 100000 bodies, 1 process went from 76.6 to 34.6 seconds, which
+is 2.21x. With -z, 2 processes took 17.7 seconds, 4 took 10.3 and 8 took 12.5. Against the original
+1 process time, 4 processes with -z is 7.44x. The scaling itself did not change much, 3.36x at 4
+processes against 3.26x, and 8 processes was still slower than 4. On 10 and 100 bodies it made no
+real difference, since everything fits in cache either way.
+
+Time spent
+
+Approximately XX hours.
